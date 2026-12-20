@@ -387,12 +387,29 @@ function inlineProjected(l,r,level,project){
   const A=project(l),B=project(r),segs=inlineDiff(A.key,B.key,level,s=>s),out=[];
   let ai=0,bi=0,ap=0,bp=0;
   const add=(t,a,b)=>{if(!a&&!b)return;const p=out[out.length-1];if(p?.t===t){p.a+=a;p.b+=b}else out.push({t,a,b})};
-  for(const s of segs){
-    for(let i=0;i<Math.max(s.a.length,s.b.length);i++){
-      const hasA=i<s.a.length,hasB=i<s.b.length,a=hasA?A.at(ai++):ap,b=hasB?B.at(bi++):bp;
-      add(EQ,l.slice(ap,a),r.slice(bp,b));
-      ap=a+Number(hasA);bp=b+Number(hasB);add(s.t,l.slice(a,ap),r.slice(b,bp));
+  // 映射下标严格递增。相同段可连同忽略内容一次还原，改动段只有跨度变大时才需寻找空隙。
+  const changed=(t,raw,map,start,end,pos)=>{
+    const emit=(type,x,y)=>t===DEL?add(type,raw.slice(x,y),''):add(type,'',raw.slice(x,y));
+    let first=map.at(start);const last=map.at(end-1)+1;
+    emit(EQ,pos,first);
+    if(last-first!==end-start){
+      let prev=first;
+      for(let i=start+1;i<end;i++){
+        const at=map.at(i);
+        if(at>prev+1){emit(t,first,prev+1);emit(EQ,prev+1,at);first=at}
+        prev=at;
+      }
     }
+    emit(t,first,last);return last;
+  };
+  for(const s of segs){
+    const an=ai+s.a.length,bn=bi+s.b.length;
+    if(s.t===EQ){
+      const a=A.at(an-1)+1,b=B.at(bn-1)+1;
+      add(EQ,l.slice(ap,a),r.slice(bp,b));ap=a;bp=b;
+    }else if(s.t===DEL)ap=changed(DEL,l,A,ai,an,ap);
+    else bp=changed(INS,r,B,bi,bn,bp);
+    ai=an;bi=bn;
   }
   add(EQ,l.slice(ap),r.slice(bp));return out;
 }

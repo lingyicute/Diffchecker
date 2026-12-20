@@ -2188,3 +2188,15 @@ test('文本按字符对比超长行：保留词内公共前后缀，不拆开�
     assert.equal(spans.filter(s => s.t === 2).map(s => s.b).join(''), y);
   }
 });
+
+test('文本行内映射：同一改动段内的多处忽略词和首尾空白不参与高亮', () => {
+  const norm = text.makeNorm({ hideWs: true, rules: ['[skip]'] });
+  const a = '  A[skip]A x[skip]y[skip]z 😀  ', b = 'AA   u[skip]v 😀[skip]';
+  for (const level of ['smart', 'word', 'char']) {
+    const spans = text.inlineDiff(a, b, level, norm);
+    assert.equal(spans.map(s => s.a).join(''), a);
+    assert.equal(spans.map(s => s.b).join(''), b);
+    assert.equal(spans.filter(s => s.t === 1).map(s => s.a).join(''), 'xyz');
+    assert.equal(spans.filter(s => s.t === 2).map(s => s.b).join(''), 'uv');
+  }
+});
