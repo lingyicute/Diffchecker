@@ -2273,3 +2273,17 @@ test('文本排序后仍按忽略规则配对，比较键相同的行按原文�
   const change = result.blocks.find(b => b.type === 'chg');
   assert.deepEqual(Array.from(change.pairs, p => [p.l, p.r]), [[null, 2], [2, 3]]);
 });
+
+test('图片区域检测：完整扫描和提前停止均保留输入掩码', () => {
+  const mask = Uint8Array.of(1, 1, 0, 0, 0, 0, 1), original = mask.slice();
+  const rect = { x0: 0, y0: 0, x1: 7, y1: 1 };
+  const opts = { minBlobArea: 1, maxBlobAreaFraction: 1 };
+  for (const radius of [0, 1]) {
+    assert.equal(img.detect(mask, 7, 1, opts, rect, radius, [], 1), false);
+    assert.deepEqual(mask, original);
+    const out = [];
+    assert.equal(img.detect(mask, 7, 1, opts, rect, radius, out), true);
+    assert.deepEqual(out.map(r => r.px), [2, 1]);
+    assert.deepEqual(mask, original);
+  }
+});

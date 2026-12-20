@@ -614,13 +614,14 @@ function dilate(mask,W,H,r){if(r<=0)return mask;const tmp=new Uint8Array(W*H),ou
   for(let y=0;y<H;y++){const row=y*W;let cnt=0;for(let x=-r;x<W;x++){const add=x+r;if(add<W&&mask[row+add])cnt++;const rem=x-r-1;if(rem>=0&&mask[row+rem])cnt--;if(x>=0)tmp[row+x]=cnt>0?1:0}}
   for(let x=0;x<W;x++){let cnt=0;for(let y=-r;y<H;y++){const add=y+r;if(add<H&&tmp[add*W+x])cnt++;const rem=y-r-1;if(rem>=0&&tmp[rem*W+x])cnt--;if(y>=0)out[y*W+x]=cnt>0?1:0}}return out}
 function components(mask,raw,W,H,minArea,visit){
-  const seen=new Uint8Array(W*H),queue=new Int32Array(W*H);
-  for(let i=0;i<mask.length;i++){if(!mask[i]||seen[i])continue;
-    let end=1,minX=W,minY=H,maxX=-1,maxY=-1,px=0;queue[0]=i;seen[i]=1;
+  // 入队即从膨胀掩码中移除。半径为零时掩码就是原图，需保留它统计实际像素。
+  const pending=mask===raw?mask.slice():mask,queue=new Int32Array(W*H);
+  for(let i=0;i<mask.length;i++){if(!pending[i])continue;
+    let end=1,minX=W,minY=H,maxX=-1,maxY=-1,px=0;queue[0]=i;pending[i]=0;
     for(let p=0;p<end;p++){const j=queue[p],x=j%W,y=(j-x)/W;
       if(raw[j]){px++;minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)}
       for(let ny=Math.max(0,y-1);ny<=Math.min(H-1,y+1);ny++)for(let nx=Math.max(0,x-1);nx<=Math.min(W-1,x+1);nx++){
-        const k=ny*W+nx;if(mask[k]&&!seen[k]){seen[k]=1;queue[end++]=k}
+        const k=ny*W+nx;if(pending[k]){pending[k]=0;queue[end++]=k}
       }
     }
     if(px>=minArea&&visit({x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1,px},queue,end)===false)return false;
