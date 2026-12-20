@@ -2226,3 +2226,17 @@ test('图片像素差异：不透明与半透明像素混排时，检测方向�
   assert.equal(diffPixels(a, b, null, null, rgba), 3);
   assert.deepEqual([...rgba], [255, 200, 1, 255, 127, 127, 127, 255, 7, 18, 29, 255, 0, 0, 0, 255]);
 });
+
+test('表格忽略空白时，共有列中的纯空白按空单元格判断增删', () => {
+  const grid = v => ({ rows: [[{ v: 'id' }, { v }, { v: 'end' }]] });
+  const old = { ...excel.opts };
+  try {
+    Object.assign(excel.opts, { mode: 'rows', ignoreWs: true, sortRows: false });
+    const cell = (a, b) => excel.compare(grid(a), grid(b)).rows[0].cells[1];
+    assert.equal(cell('value', ' \t').st, 'cdel');
+    assert.equal(cell(' \t', 'value').st, 'cins');
+    assert.equal(cell(' \t', '').st, 'eq');
+    excel.opts.ignoreWs = false;
+    assert.equal(cell('value', ' \t').st, 'chg');
+  } finally { Object.assign(excel.opts, old); }
+});
