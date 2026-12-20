@@ -155,6 +155,13 @@ test('computeDiff: 行数不等的改动块按相似度配对，且每行恰好�
   }
 });
 
+test('文本行配对：词集合相似度恰好为 0.4 时保留锚点，左右互换不变', () => {
+  const a = 'one two three four five', b = 'other\none two';
+  const pairs = (l, r) => Array.from(text.computeDiff(l, r, {}).blocks[0].pairs, p => [p.l, p.r]);
+  assert.deepEqual(pairs(a, b), [[null, 0], [0, 1]]);
+  assert.deepEqual(pairs(b, a), [[0, null], [1, 0]]);
+});
+
 test('excel.inflate: 与 zlib 的 deflate 输出逐字节一致（存储 / 固定 / 动态 Huffman 块）', () => {
   const zlib = require('node:zlib'), crypto = require('node:crypto');
   const samples = [
