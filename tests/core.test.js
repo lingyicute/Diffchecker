@@ -2165,3 +2165,14 @@ test('替换图片失败时保留输入，并尝试恢复为载入腾空的对�
   assert.equal(S.W, 120);
   assert.deepEqual(events, ['release', 'compare']);
 });
+
+test('XLSX 导出：转义字符的起始下划线不能补全前面的字面 _xHHHH', () => {
+  for (const [f, end] of [['text-compare.html', 'function colName'], ['excel-compare.html', 'function makeXlsx']]) {
+    const { xe } = run(between(script(f), 'const xe=', end), 'xe');
+    for (const suffix of ['\r', '\0', '\u001f', '\ufffe', '\uffff', '\ud800', '\udfff', '_', '😀']) {
+      const value = '_x0041' + suffix + '_x005F_x000D' + suffix;
+      assert.equal(excel.xstr(xe(value)), value, f);
+    }
+    assert.equal(xe('_x0041😀'), '_x0041😀');
+  }
+});
