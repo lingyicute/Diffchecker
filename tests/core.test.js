@@ -2263,3 +2263,13 @@ test('CSV 按字段截取时保留多行、连续转义引号、字面引号和�
   const { rows } = excel.scanCsv(source, ',', true);
   assert.deepEqual(Array.from(rows, r => Array.from(r)), [[long + '\r\n""', 'a""b', ''], ['', long, '"']]);
 });
+
+test('文本排序后仍按忽略规则配对，比较键相同的行按原文排序', () => {
+  const result = text.computeDiff('z id old\na!\na', 'z id new\na\nb extra\na!', {
+    sort: true, hideWs: true, rules: ['!', 'old'],
+  });
+  assert.deepEqual(Array.from(result.A), ['a', 'a!', 'z id old']);
+  assert.deepEqual(Array.from(result.B), ['a', 'a!', 'b extra', 'z id new']);
+  const change = result.blocks.find(b => b.type === 'chg');
+  assert.deepEqual(Array.from(change.pairs, p => [p.l, p.r]), [[null, 2], [2, 3]]);
+});

@@ -413,20 +413,25 @@ function inlineProjected(l,r,level,project){
   }
   add(EQ,l.slice(ap),r.slice(bp));return out;
 }
-function transform(text,o,norm=makeNorm(o)){
+function prepareLines(text,o,norm){
   text=text.replace(/\r\n?/g,'\n');
   if(o.joinLines)text=text.replace(/\n/g,' ');
   let lines=text===''?[]:text.split('\n');// 空文本是 0 行而不是 1 个空行：否则和空白输入对比时总会多报一处空行的删除 / 新增
   if(o.trim)lines=lines.map(l=>l.trim());if(o.lower)lines=lines.map(l=>l.toLowerCase());
-  if(o.sort){const k=lines.map(raw=>({raw,key:norm(raw)}));k.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:a.raw<b.raw?-1:a.raw>b.raw?1:0);lines=k.map(x=>x.raw)}
-  return lines;
+  // 每行只应用一次忽略规则，排序后保持原文与比较键下标一致。
+  if(!o.sort)return {lines,keys:lines.map(norm)};
+  const sorted=lines.map(raw=>({raw,key:norm(raw)}));
+  sorted.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:a.raw<b.raw?-1:a.raw>b.raw?1:0);
+  const keys=new Array(sorted.length);
+  for(let i=0;i<sorted.length;i++){lines[i]=sorted[i].raw;keys[i]=sorted[i].key}
+  return {lines,keys};
 }
 /* 把一个改动块里的删除行 / 新增行配成并排的行。行数相同时按序号一一对应；行数不等时先按词集合相似度找“锚点”
    （保持 A、B 两侧顺序、互不交叉），锚点之间再按序号对应，这样新增 / 删除的行不会把后面的修改行错位配对。 */
-function pairLines(del,ins,A,B,norm){
+function pairLines(del,ins,keysA,keysB){
   const out=[],nd=del.length,ni=ins.length,plain=(d0,d1,i0,i1)=>{const a=d1-d0,b=i1-i0,m=Math.max(a,b);for(let k=0;k<m;k++)out.push({l:k<a?del[d0+k]:null,r:k<b?ins[i0+k]:null})};
   if(!nd||!ni||nd===ni||nd*ni>1600){plain(0,nd,0,ni);return out}
-  const tk=s=>new Set(tokWords(norm(s)).filter(w=>w.trim())),ta=del.map(i=>tk(A[i])),tb=ins.map(j=>tk(B[j])),cand=[];
+  const tk=s=>new Set(tokWords(s).filter(w=>w.trim())),ta=del.map(i=>tk(keysA[i])),tb=ins.map(j=>tk(keysB[j])),cand=[];
   // 交集至多等于较小集合，并集至少等于较大集合。长行与许多短行配对时先排除不可能达标的候选。
   const threshold=.4;
   for(let x=0;x<nd;x++)for(let y=0;y<ni;y++){
@@ -443,15 +448,15 @@ function pairLines(del,ins,A,B,norm){
   let px=0,py=0;for(const [x,y] of keep){plain(px,x,py,y);out.push({l:del[x],r:ins[y]});px=x+1;py=y+1}
   plain(px,nd,py,ni);return out}
 function computeDiff(textA,textB,o){
-  const norm=makeNorm(o),A=transform(textA,o,norm),B=transform(textB,o,norm);
-  const ops=diffSeq(A.map(norm),B.map(norm));
+  const norm=makeNorm(o),{lines:A,keys:keysA}=prepareLines(textA,o,norm),{lines:B,keys:keysB}=prepareLines(textB,o,norm);
+  const ops=diffSeq(keysA,keysB);
   // group into blocks
   const blocks=[];let cur=null;
   for(const [op,i,j] of ops){
     if(op===EQ){if(!cur||cur.type!=='eq'){cur={type:'eq',rows:[]};blocks.push(cur)}cur.rows.push({l:i,r:j})}
     else{if(!cur||cur.type!=='chg'){cur={type:'chg',del:[],ins:[]};blocks.push(cur)}if(op===DEL)cur.del.push(i);else cur.ins.push(j)}
   }
-  let nDel=0,nIns=0;for(const b of blocks)if(b.type==='chg'){nDel+=b.del.length;nIns+=b.ins.length;b.pairs=pairLines(b.del,b.ins,A,B,norm)}
+  let nDel=0,nIns=0;for(const b of blocks)if(b.type==='chg'){nDel+=b.del.length;nIns+=b.ins.length;b.pairs=pairLines(b.del,b.ins,keysA,keysB)}
   return {A,B,blocks,nDel,nIns,norm,segCache:new Map()};
 }
 
