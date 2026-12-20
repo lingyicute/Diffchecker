@@ -798,7 +798,11 @@ function setPanel(open){const panel=$('panel'),button=$('toolsBtn');
   button.setAttribute('aria-expanded',String(open));
 }
 $('toolsBtn').onclick=()=>setPanel(true);$('panelClose').onclick=()=>setPanel(false);
-document.querySelectorAll('.switch[data-opt]').forEach(sw=>sw.onclick=()=>{const k=sw.dataset.opt;opts[k]=!opts[k];saveOpts();syncUI();if(!RES)return;if(k==='hideRows'){expanded=new Set();render()}else if(k==='hideCols'||k==='showOld')render();else run()});
+document.querySelectorAll('.switch[data-opt]').forEach(sw=>sw.onclick=()=>{
+  const k=sw.dataset.opt;opts[k]=!opts[k];saveOpts();syncUI();
+  if(k==='ignoreWs')for(const s of ['A','B'])if(WB[s])renderDetails(s);
+  if(!RES)return;
+  if(k==='hideRows'){expanded=new Set();render()}else if(k==='hideCols'||k==='showOld')render();else run()});
 function syncUI(){document.querySelectorAll('.switch[data-opt]').forEach(sw=>sw.setAttribute('aria-checked',String(!!opts[sw.dataset.opt])));$('modeSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===opts.mode)));$('valSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.val===opts.val)))}
 
 /* ===================== export ===================== */

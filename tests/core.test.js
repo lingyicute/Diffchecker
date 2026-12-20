@@ -2295,3 +2295,18 @@ test('图片区域检测：递归拆分后继续扫描其余连通块', () => {
   img.detect(mask, 40, 1, { minBlobArea: 1, maxBlobAreaFraction: 0.075 }, rect, 4, out);
   assert.deepEqual(out.map(r => [r.x, r.px]), [[2, 2], [6, 1], [11, 1], [26, 1], [31, 1]]);
 });
+
+test('表格切换忽略空白时立即刷新已载入的预览和行列数', () => {
+  const code = between(script('excel-compare.html'), "document.querySelectorAll('.switch[data-opt]').forEach(sw=>sw.onclick", 'function syncUI()');
+  const sw = { dataset: { opt: 'ignoreWs' } }, calls = [];
+  const ctx = {
+    document: { querySelectorAll: () => [sw] }, opts: { ignoreWs: false }, WB: { A: {}, B: null }, RES: null,
+    saveOpts() {}, syncUI() {}, renderDetails(side) { calls.push(side); }, run() { calls.push('compare'); },
+  };
+  vm.runInNewContext(code, ctx);
+  sw.onclick();
+  assert.deepEqual(calls, ['A']);
+  ctx.WB.B = ctx.RES = {};
+  sw.onclick();
+  assert.deepEqual(calls, ['A', 'A', 'B', 'compare']);
+});
