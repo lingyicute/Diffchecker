@@ -2200,3 +2200,17 @@ test('文本行内映射：同一改动段内的多处忽略词和首尾空白�
     assert.equal(spans.filter(s => s.t === 2).map(s => s.b).join(''), 'uv');
   }
 });
+
+test('表格同时忽略空白和统一日期时，先折叠日期与时间之间的空白', () => {
+  const saved = { ...excel.opts };
+  try {
+    Object.assign(excel.opts, { normDates: true, ignoreWs: true });
+    assert.equal(excel.normalize('2024/3/5  9:30'), '2024-03-05 09:30:00');
+    assert.equal(excel.normalize(' 15.03.2024\t00:00:00 '), '2024-03-15');
+    assert.equal(excel.normalize('2024/2/30  9:30'), '2024/2/30 9:30');
+    excel.opts.ignoreWs = false;
+    assert.equal(excel.normalize('2024/3/5  9:30'), '2024/3/5  9:30');
+    Object.assign(excel.opts, { normDates: false, ignoreWs: true });
+    assert.equal(excel.normalize('2024/3/5  9:30'), '2024/3/5 9:30');
+  } finally { Object.assign(excel.opts, saved); }
+});
