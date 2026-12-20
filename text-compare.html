@@ -310,7 +310,23 @@ const tokChars=(s,ws)=>ws?(s.match(/\s+|[^\s]/gu)||[]):Array.from(s);
 const INLINE_MAX_TOKENS=20000;
 function inlineDiff(l,r,level,norm){
   if(norm.project)return inlineProjected(l,r,level,norm.project);
-  const hideWs=norm(' ')==='',tk=level==='char'&&l.length+r.length<=20000?s=>tokChars(s,hideWs):tokWords;const A=tk(l),B=tk(r);
+  if(level==='char'&&l.length+r.length>INLINE_MAX_TOKENS){
+    // 变长规则已在 project 中处理。直接扫描等长比较键，不分词，也不为每个字符分配 token。
+    const a=norm(l),b=norm(r),n=Math.min(a.length,b.length);
+    const splits=(s,i)=>i>0&&s.codePointAt(i-1)>0xffff;
+    let p=0,q=0;
+    while(p<n&&a[p]===b[p])p++;
+    if(splits(a,p)||splits(b,p))p--;
+    while(q<n-p&&a[a.length-1-q]===b[b.length-1-q])q++;
+    if(splits(a,a.length-q)||splits(b,b.length-q))q--;
+    const out=[],x=l.length-q,y=r.length-q;
+    if(p)out.push({t:EQ,a:l.slice(0,p),b:r.slice(0,p)});
+    if(x>p)out.push({t:DEL,a:l.slice(p,x),b:''});
+    if(y>p)out.push({t:INS,a:'',b:r.slice(p,y)});
+    if(q)out.push({t:EQ,a:l.slice(x),b:r.slice(y)});
+    return out;
+  }
+  const hideWs=norm(' ')==='',tk=level==='char'?s=>tokChars(s,hideWs):tokWords;const A=tk(l),B=tk(r);
   if(A.length+B.length>INLINE_MAX_TOKENS){// 超长行（如压缩后的 JSON）：只裁掉公共前后缀，中间整体标记为改动，避免 Myers 的 O(ND) 卡死页面
     const na=A.map(norm),nb=B.map(norm);let p=0;while(p<A.length&&p<B.length&&na[p]===nb[p])p++;
     let q=0;while(q<A.length-p&&q<B.length-p&&na[A.length-1-q]===nb[B.length-1-q])q++;

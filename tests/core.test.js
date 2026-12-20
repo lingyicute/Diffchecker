@@ -2176,3 +2176,15 @@ test('XLSX 导出：转义字符的起始下划线不能补全前面的字面 _x
     assert.equal(xe('_x0041😀'), '_x0041😀');
   }
 });
+
+test('文本按字符对比超长行：保留词内公共前后缀，不拆开代理对', () => {
+  const prefix = 'a'.repeat(10000), suffix = 'b'.repeat(10000);
+  for (const [x, y] of [['X', 'Y'], ['', 'Y'], ['X', ''], ['😀', '😁'], ['😀', '🨀']]) {
+    const a = '“' + prefix + x + suffix + '—', b = '"' + prefix + y + suffix + '-';
+    const spans = text.inlineDiff(a, b, 'char', text.makeNorm({ igQuotes: true, igDashes: true }));
+    assert.equal(spans.map(s => s.a).join(''), a);
+    assert.equal(spans.map(s => s.b).join(''), b);
+    assert.equal(spans.filter(s => s.t === 1).map(s => s.a).join(''), x);
+    assert.equal(spans.filter(s => s.t === 2).map(s => s.b).join(''), y);
+  }
+});
