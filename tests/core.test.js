@@ -2287,3 +2287,11 @@ test('图片区域检测：完整扫描和提前停止均保留输入掩码', ()
     assert.deepEqual(mask, original);
   }
 });
+
+test('图片区域检测：递归拆分后继续扫描其余连通块', () => {
+  const mask = new Uint8Array(40);
+  mask.fill(1, 2, 4); mask[6] = mask[11] = mask[26] = mask[31] = 1;
+  const rect = { x0: 1, y0: 0, x1: 35, y1: 1 }, out = [];
+  img.detect(mask, 40, 1, { minBlobArea: 1, maxBlobAreaFraction: 0.075 }, rect, 4, out);
+  assert.deepEqual(out.map(r => [r.x, r.px]), [[2, 2], [6, 1], [11, 1], [26, 1], [31, 1]]);
+});

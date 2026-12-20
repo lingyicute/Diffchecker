@@ -613,9 +613,9 @@ let passSeq=0;const newPass=id=>({id:++passSeq,presetId:id,linked:true,options:p
 function dilate(mask,W,H,r){if(r<=0)return mask;const tmp=new Uint8Array(W*H),out=new Uint8Array(W*H);
   for(let y=0;y<H;y++){const row=y*W;let cnt=0;for(let x=-r;x<W;x++){const add=x+r;if(add<W&&mask[row+add])cnt++;const rem=x-r-1;if(rem>=0&&mask[row+rem])cnt--;if(x>=0)tmp[row+x]=cnt>0?1:0}}
   for(let x=0;x<W;x++){let cnt=0;for(let y=-r;y<H;y++){const add=y+r;if(add<H&&tmp[add*W+x])cnt++;const rem=y-r-1;if(rem>=0&&tmp[rem*W+x])cnt--;if(y>=0)out[y*W+x]=cnt>0?1:0}}return out}
-function components(mask,raw,W,H,minArea,visit){
+function components(mask,raw,W,H,minArea,queue,visit){
   // 入队即从膨胀掩码中移除。半径为零时掩码就是原图，需保留它统计实际像素。
-  const pending=mask===raw?mask.slice():mask,queue=new Int32Array(W*H);
+  const pending=mask===raw?mask.slice():mask;
   for(let i=0;i<mask.length;i++){if(!pending[i])continue;
     let end=1,minX=W,minY=H,maxX=-1,maxY=-1,px=0;queue[0]=i;pending[i]=0;
     for(let p=0;p<end;p++){const j=queue[p],x=j%W,y=(j-x)/W;
@@ -624,14 +624,14 @@ function components(mask,raw,W,H,minArea,visit){
         const k=ny*W+nx;if(pending[k]){pending[k]=0;queue[end++]=k}
       }
     }
-    if(px>=minArea&&visit({x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1,px},queue,end)===false)return false;
+    if(px>=minArea&&visit({x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1,px},end)===false)return false;
   }
   return true;
 }
 function detect(thrMask,W,H,o,rect,radius,out,limit=Infinity){
   const totalArea=W*H;
   function visitMask(raw,w,h,ox,oy,rad){
-    return components(dilate(raw,w,h,rad),raw,w,h,o.minBlobArea,(b,queue,end)=>{
+    return components(dilate(raw,w,h,rad),raw,w,h,o.minBlobArea,queue,(b,end)=>{
       // 直接比较占比，避免 0.29 × 100 略小于 29 而排除恰好达标的区域。
       if(b.w*b.h/totalArea>o.maxBlobAreaFraction){
         if(!rad||b.px===b.w*b.h)return; // 实心矩形缩小膨胀半径后仍是同一个连通块。
@@ -644,6 +644,8 @@ function detect(thrMask,W,H,o,rect,radius,out,limit=Infinity){
     });
   }
   const w=rect.x1-rect.x0,h=rect.y1-rect.y0;if(!w||!h)return true;
+  // 递归前已将当前块复制到 part，父层不再读取队列；子块面积不超过初始扫描范围。
+  const queue=new Int32Array(w*h);
   let raw=thrMask;if(w!==W||h!==H){raw=new Uint8Array(w*h);for(let y=0;y<h;y++){
     const offset=(rect.y0+y)*W+rect.x0;raw.set(thrMask.subarray(offset,offset+w),y*w);
   }}
