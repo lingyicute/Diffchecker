@@ -1232,6 +1232,28 @@ test('图片像素差异同时比较颜色和透明度，忽略全透明像素�
   assert.deepEqual([...rgba], [255, 255, 255, 255, 0, 0, 0, 255, 0, 5, 0, 255]);
 });
 
+test('图片扫描：像素不足时跳过检测并清空旧结果，刚好达标时继续检测', () => {
+  const options = { diffThreshold: 20, minBlobArea: 2, maxBlobAreaFraction: 1, groupingRadius: 1 };
+  const S = { W: 3, H: 1, passes: [{ enabled: true, options, id: 1 }], regions: [{}], active: 0 };
+  let calls = 0, renders = 0;
+  const ctx = { S, diffCount: 0, diffMap: new Uint8Array(3), scanTimer: 0, clearTimeout,
+    detect(...args) { calls++; return img.detect(...args); }, dedupeRegions: img.dedupeRegions,
+    renderPasses() {}, renderList() { renders++; }, drawOverlay() {} };
+  vm.runInNewContext(between(script('image-compare.html'), 'const MAX_SCAN_REGIONS=', 'function renderPasses'), ctx);
+  ctx.scan();
+  assert.equal(S.regions.length, 0);
+  assert.equal(S.active, -1);
+  ctx.diffCount = 2;
+  ctx.diffMap.set([21, 20, 0]);
+  ctx.scan();
+  assert.equal(calls, 0);
+  ctx.diffMap[1]++;
+  ctx.scan();
+  assert.equal(calls, 1);
+  assert.equal(S.regions[0].px, 2);
+  assert.equal(renders, 3);
+});
+
 test('图片区域检测：面积恰好达到 29% 上限的区域仍应保留', () => {
   const rect = { x0: 0, y0: 0, x1: 100, y1: 10 };
   const options = { minBlobArea: 1, maxBlobAreaFraction: 0.29 };

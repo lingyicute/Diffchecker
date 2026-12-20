@@ -624,7 +624,7 @@ function detect(thrMask,W,H,o,rect,radius,out,limit=Infinity){
     return components(dilate(raw,w,h,rad),raw,w,h,o.minBlobArea,(b,queue,end)=>{
       // 直接比较占比，避免 0.29 × 100 略小于 29 而排除恰好达标的区域。
       if(b.w*b.h/totalArea>o.maxBlobAreaFraction){
-        if(!rad)return; // 已不能再拆分，仍须执行最大面积过滤。
+        if(!rad||b.px===b.w*b.h)return; // 实心矩形缩小膨胀半径后仍是同一个连通块。
         // 只缩小当前连通块；外接框里的其他连通块不属于它。
         const part=new Uint8Array(b.w*b.h);
         for(let k=0;k<end;k++){const i=queue[k];if(raw[i]){const x=i%w,y=(i-x)/w;part[(y-b.y)*b.w+x-b.x]=1}}
@@ -645,8 +645,12 @@ function dedupeRegions(all){const keep=[],grid=new Map(),CELL=32,cells=(r,fn)=>{
   for(const r of all){const near=new Set();cells(r,key=>{const bucket=grid.get(key);if(bucket)for(const k of bucket)near.add(k)});let dup=false;for(const k of near){const ix=Math.max(0,Math.min(r.x+r.w,k.x+k.w)-Math.max(r.x,k.x)),iy=Math.max(0,Math.min(r.y+r.h,k.y+k.h)-Math.max(r.y,k.y));const inter=ix*iy;if(inter&&inter/(r.w*r.h+k.w*k.h-inter)>=.4){dup=true;break}}if(!dup){keep.push(r);cells(r,key=>{const bucket=grid.get(key);if(bucket)bucket.push(r);else grid.set(key,[r])})}}return keep}
 const MAX_SCAN_REGIONS=8000,MAX_PASSES=8;
 function scan(keepPasses){clearTimeout(scanTimer);scanTimer=0;const W=S.W,H=S.H;if(!W||!H)return;const all=[];let truncated=false;
-  for(const p of S.passes){if(!p.enabled)continue;const o=p.options,m=new Uint8Array(W*H),out=[];
-    for(let i=0;i<m.length;i++)m[i]=diffMap[i]>o.diffThreshold?1:0;
+  for(const p of S.passes){if(!p.enabled)continue;const o=p.options;
+    // 最小面积只计原始差异像素，膨胀无法让不足的像素达标。
+    if(diffCount<o.minBlobArea)continue;
+    const m=new Uint8Array(W*H),out=[];let hits=0;
+    for(let i=0;i<m.length;i++)if(diffMap[i]>o.diffThreshold){m[i]=1;hits++}
+    if(hits<o.minBlobArea)continue;
     if(!detect(m,W,H,o,{x0:0,y0:0,x1:W,y1:H},o.groupingRadius,out,MAX_SCAN_REGIONS))truncated=true;
     for(const r of out){r.pass=p.id;all.push(r)}
   }
