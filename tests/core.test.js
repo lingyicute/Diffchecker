@@ -607,6 +607,21 @@ test('excel.compare: 按行排序只以共有列为键，删除 / 新增的列�
   Object.assign(excel.opts, { sortRows: false });
 });
 
+test('Excel 行排序：共有列相同时按完整行排序，完全相同则保留原序', () => {
+  const old = { ...excel.opts };
+  try {
+    Object.assign(excel.opts, { mode: 'table', matchHeaders: true, sortRows: true, sortCols: false });
+    const grid = s => excel.parseCsv(s, ',').sheets[0].grid;
+    const a = grid('ID,Old\n1,z\n1,a\n1,a');
+    for (const header of ['ID,New', 'Other,New', 'ID,Old']) {
+      const b = grid(header + '\n1,a\n1,z\n1,a');
+      const { rows } = excel.compare(a, b, 0, 0);
+      assert.deepEqual(Array.from(rows, r => r.na).filter(Boolean), [3, 4, 2]);
+      assert.deepEqual(Array.from(rows, r => r.nb).filter(Boolean), [2, 4, 3]);
+    }
+  } finally { Object.assign(excel.opts, old); }
+});
+
 test('excel.isoDateCell: t="d" 的 ISO 日期与日期序列号的显示一致', () => {
   assert.equal(excel.isoDateCell('2024-03-05T00:00:00'), excel.serialToDate(45356));
   assert.equal(excel.isoDateCell('2024-03-05T00:00:00Z'), '2024-03-05T00:00:00Z');
