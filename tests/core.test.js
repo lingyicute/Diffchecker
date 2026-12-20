@@ -2256,3 +2256,10 @@ test('表格同时忽略大小写和统一日期时，T 与 t 分隔的时间等
     assert.equal(excel.normalize(lower), lower);
   } finally { Object.assign(excel.opts, old); }
 });
+
+test('CSV 按字段截取时保留多行、连续转义引号、字面引号和行尾空字段', () => {
+  const long = '长😀'.repeat(20000);
+  const source = `"${long}\r\n""""",a""b,\r\n"",${long},""""`;
+  const { rows } = excel.scanCsv(source, ',', true);
+  assert.deepEqual(Array.from(rows, r => Array.from(r)), [[long + '\r\n""', 'a""b', ''], ['', long, '"']]);
+});
