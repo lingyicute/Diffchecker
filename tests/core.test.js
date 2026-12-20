@@ -870,6 +870,23 @@ test('文本页 countText: 行 / 词 / 字符统计与原先的正则口径一�
   for (const v of ['a', 'a\n', 'a\n\n', '\n', '\r', 'a\r\nb\r\n', 'x\ry', ' 中 文 ', 'foo_bar,baz 😀x'] ) assert.deepEqual(countText(v), ref(v), JSON.stringify(v));
 });
 
+test('Excel 超长单元格：忽略首尾空白后仍能裁掉公共前后缀', () => {
+  const old = { ...excel.opts };
+  try {
+    Object.assign(excel.opts, { ignoreWs: true, ignoreCase: true });
+    const common = '中'.repeat(11000);
+    for (const prefix of [common, 'İ' + common]) {
+      for (const [a, b] of [[' \t' + prefix + '甲', prefix + '乙'], ['甲' + prefix, '乙' + prefix + '\r\n']]) {
+        const parts = excel.inlineDiff(a, b);
+        assert.equal(parts.map(s => s.a).join(''), a);
+        assert.equal(parts.map(s => s.b).join(''), b);
+        assert.equal(parts.filter(s => s.t === 1).map(s => s.a).join(''), '甲');
+        assert.equal(parts.filter(s => s.t === 2).map(s => s.b).join(''), '乙');
+      }
+    }
+  } finally { Object.assign(excel.opts, old); }
+});
+
 test('excel.inlineDiff: 忽略空白时空白差异不标成改动，且仍能无损还原', () => {
   const saved = excel.opts.ignoreWs;
   try {
