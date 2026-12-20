@@ -2214,3 +2214,15 @@ test('表格同时忽略空白和统一日期时，先折叠日期与时间之�
     assert.equal(excel.normalize('2024/3/5  9:30'), '2024/3/5 9:30');
   } finally { Object.assign(excel.opts, saved); }
 });
+
+test('图片像素差异：不透明与半透明像素混排时，检测方向和差值导出一致', () => {
+  const { diffPixels } = run(between(script('image-compare.html'), 'function diffPixels', 'function computeDiffMap'), 'diffPixels');
+  const a = Uint8ClampedArray.of(255, 0, 1, 255, 0, 0, 0, 128, 10, 20, 30, 255, 42, 42, 42, 255);
+  const b = Uint8ClampedArray.of(0, 200, 2, 255, 0, 0, 0, 255, 3, 2, 1, 255, 42, 42, 42, 255);
+  const map = new Uint8Array(4), sign = new Int8Array(4), rgba = new Uint8ClampedArray(16);
+  assert.equal(diffPixels(a, b, map, sign), 3);
+  assert.deepEqual([...map], [255, 127, 29, 0]);
+  assert.deepEqual([...sign], [1, -1, -1, -1]);
+  assert.equal(diffPixels(a, b, null, null, rgba), 3);
+  assert.deepEqual([...rgba], [255, 200, 1, 255, 127, 127, 127, 255, 7, 18, 29, 255, 0, 0, 0, 255]);
+});

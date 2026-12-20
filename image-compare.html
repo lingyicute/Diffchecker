@@ -424,10 +424,19 @@ function diffPixels(a,b,map,sign,rgba){
   let changed=0;
   const delta=(black,opacity)=>Math.min(255,Math.round(Math.max(Math.abs(black),Math.abs(black+opacity))));
   for(let i=0,p=0;p<a.length;i++,p+=4){
-    // 对黑、白底分别比较预乘后的颜色：不漏掉透明度变化，也不比较全透明像素下不可见的 RGB。
-    const aa=a[p+3],ba=b[p+3],fa=aa/255,fb=ba/255,opacity=ba-aa;
-    const dr=a[p]*fa-b[p]*fb,dg=a[p+1]*fa-b[p+1]*fb,db=a[p+2]*fa-b[p+2]*fb;
-    const r=delta(dr,opacity),g=delta(dg,opacity),bl=delta(db,opacity),m=Math.max(r,g,bl);
+    const aa=a[p+3],ba=b[p+3],opacity=ba-aa;
+    let dr,dg,db,r,g,bl;
+    if(aa===255&&ba===255){
+      // 两侧均不透明时，黑、白底上的差值都是原通道的整数差。
+      dr=a[p]-b[p];dg=a[p+1]-b[p+1];db=a[p+2]-b[p+2];
+      r=Math.abs(dr);g=Math.abs(dg);bl=Math.abs(db);
+    }else{
+      // 对黑、白底分别比较预乘后的颜色：不漏掉透明度变化，也不比较全透明像素下不可见的 RGB。
+      const fa=aa/255,fb=ba/255;
+      dr=a[p]*fa-b[p]*fb;dg=a[p+1]*fa-b[p+1]*fb;db=a[p+2]*fa-b[p+2]*fb;
+      r=delta(dr,opacity);g=delta(dg,opacity);bl=delta(db,opacity);
+    }
+    const m=Math.max(r,g,bl);
     if(map)map[i]=m;if(sign)sign[i]=dr*.299+dg*.587+db*.114+opacity<0?1:-1;
     if(rgba){rgba[p]=r;rgba[p+1]=g;rgba[p+2]=bl;rgba[p+3]=255}if(m)changed++;
   }
