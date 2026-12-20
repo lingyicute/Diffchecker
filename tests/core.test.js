@@ -2240,3 +2240,19 @@ test('表格忽略空白时，共有列中的纯空白按空单元格判断增�
     assert.equal(cell('value', ' \t').st, 'chg');
   } finally { Object.assign(excel.opts, old); }
 });
+
+test('表格同时忽略大小写和统一日期时，T 与 t 分隔的时间等价', () => {
+  const old = { ...excel.opts };
+  try {
+    const lower = '2024-03-05t09:30:00.120';
+    Object.assign(excel.opts, { normDates: true, ignoreCase: false });
+    assert.equal(excel.normalize(lower), lower);
+    excel.opts.ignoreCase = true;
+    assert.equal(excel.normalize(lower), '2024-03-05 09:30:00.12');
+    assert.equal(excel.normalize('2024-03-05T09:30:00.120'), excel.normalize(lower));
+    assert.equal(excel.normalize('2024-03-05t00:00'), '2024-03-05');
+    assert.equal(excel.normalize('2024-03-05t24:00'), '2024-03-05t24:00');
+    excel.opts.normDates = false;
+    assert.equal(excel.normalize(lower), lower);
+  } finally { Object.assign(excel.opts, old); }
+});
