@@ -1232,6 +1232,20 @@ test('图片像素差异同时比较颜色和透明度，忽略全透明像素�
   assert.deepEqual([...rgba], [255, 255, 255, 255, 0, 0, 0, 255, 0, 5, 0, 255]);
 });
 
+test('图片区域检测：面积恰好达到 29% 上限的区域仍应保留', () => {
+  const rect = { x0: 0, y0: 0, x1: 100, y1: 10 };
+  const options = { minBlobArea: 1, maxBlobAreaFraction: 0.29 };
+  for (const width of [28, 29, 30]) {
+    const mask = new Uint8Array(1000);
+    for (let y = 0; y < 10; y++) mask.fill(1, y * 100, y * 100 + width);
+    for (const radius of [0, 4]) {
+      const out = [];
+      img.detect(mask, 100, 10, options, rect, radius, out);
+      assert.deepEqual(out.map(r => r.px), width <= 29 ? [width * 10] : []);
+    }
+  }
+});
+
 test('图片区域检测：环形区域不重复统计内部区域，并始终执行最大面积过滤', () => {
   const W = 21, H = 21, mask = new Uint8Array(W * H);
   for (let j = 2; j <= 18; j++) for (let i = 2; i <= 18; i++) if (i === 2 || i === 18 || j === 2 || j === 18) mask[j * W + i] = 1;

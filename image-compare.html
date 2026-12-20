@@ -619,10 +619,11 @@ function components(mask,raw,W,H,minArea,visit){
   return true;
 }
 function detect(thrMask,W,H,o,rect,radius,out,limit=Infinity){
-  const maxArea=o.maxBlobAreaFraction*W*H;
+  const totalArea=W*H;
   function visitMask(raw,w,h,ox,oy,rad){
     return components(dilate(raw,w,h,rad),raw,w,h,o.minBlobArea,(b,queue,end)=>{
-      if(b.w*b.h>maxArea){
+      // 直接比较占比，避免 0.29 × 100 略小于 29 而排除恰好达标的区域。
+      if(b.w*b.h/totalArea>o.maxBlobAreaFraction){
         if(!rad)return; // 已不能再拆分，仍须执行最大面积过滤。
         // 只缩小当前连通块；外接框里的其他连通块不属于它。
         const part=new Uint8Array(b.w*b.h);
