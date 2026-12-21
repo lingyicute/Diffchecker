@@ -2319,3 +2319,20 @@ test('XLSX 公式的空 v 元素与省略缓存一致，保留共享公式和字
   assert.deepEqual(Array.from(rows[0], c => [c.f, c.v]), [['=A2', ''], ['=B2', ''], ['=C2', ' ']]);
   assert.throws(() => readRows([row('1', formula('b', 'other', {}, 'A2'))]), /badZip/);
 });
+
+test('语法高亮：长数字标识符与未完成的函数声明不反复回溯', () => {
+  const { detectSyntax, synClasses } = run(between(script('text-compare.html'), 'const SYN={', '/* ===================== state'), 'detectSyntax,synClasses');
+  const digits = '1'.repeat(50000);
+  for (const lang of ['js', 'py', 'sql']) {
+    const cls = synClasses(digits + 'x 12.34 56', lang);
+    assert.equal(cls[0], '');
+    assert.equal(cls.slice(-8).join(''), 'n'.repeat(7));
+    assert.equal(cls.at(-3), '');
+  }
+  assert.equal(synClasses('12.3e-4', 'js').join(''), 'nnnnnnn');
+  assert.equal(detectSyntax('function' + ' '.repeat(50000) + '!'), '');
+  assert.equal(detectSyntax('class ' + digits), '');
+  assert.equal(detectSyntax('function () {}'), 'js');
+  assert.equal(detectSyntax('function $foo () {}'), 'js');
+  assert.equal(detectSyntax('class Foo:'), 'py');
+});
