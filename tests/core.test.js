@@ -2351,3 +2351,25 @@ test('image.dilate: 单行、单列和大半径均裁到图内且不改写原掩
     }
   }
 });
+
+test('图片闪烁：按住 1 再短按 2，松开 2 后继续显示原图', () => {
+  const s = script('image-compare.html');
+  const code = between(s, 'function flickShow', '/* ===================== view / stage') + between(s, 'const releaseKeys=', 'const releasePointers=');
+  const { events, flickShow, releaseKeys } = run(code, 'events,flickShow,releaseKeys', `
+    let heldKeys=[],flickState=1;
+    const S={ mode:'flicker', W:10 }, $=()=>({}), redrawFlicker=()=>{};
+    const events={}, document={addEventListener:(name,cb)=>events[name]=cb};
+  `);
+  const one = { key:'1', code:'Digit1', target:{} }, two = { key:'2', code:'Digit2', target:{} };
+  events.keydown(one);
+  assert.equal(flickShow(), 0);
+  events.keydown(two);
+  assert.equal(flickShow(), 1);
+  events.keyup({ ...two, key:'@' });
+  assert.equal(flickShow(), 0);
+  events.keyup(one);
+  assert.equal(flickShow(), 1);
+  events.keydown(one);
+  releaseKeys();
+  assert.equal(flickShow(), 1);
+});

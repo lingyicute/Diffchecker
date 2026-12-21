@@ -274,7 +274,7 @@ function comparisonFrame(a,b,al){
   if(!(al.scale>0)||!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w>64*MAX_CANVAS_DIM||h>64*MAX_CANVAS_DIM)throw new Error('alignOutOfRange');
   return {x:left||0,y:top||0,w,h};
 }
-let baseA,baseB,dataA,dataB,diffMap,signMap,diffCount=0,holdSide=0,flickTimer=null,flickState=0,scanTimer=0,highlightTimer=0,overlayRaf=0,lastVpW=0,lastVpH=0,viewFitted=true;
+let baseA,baseB,dataA,dataB,diffMap,signMap,diffCount=0,heldKeys=[],flickTimer=null,flickState=0,scanTimer=0,highlightTimer=0,overlayRaf=0,lastVpW=0,lastVpH=0,viewFitted=true;
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c};
 const dropCanvas=c=>{if(c){c.width=0;c.height=0}};
 // 差异列表每项带两张裁剪画布：重绘或清空时立即归零，不等垃圾回收（移动端的画布总内存有上限）。
@@ -294,7 +294,7 @@ function closeAlign(){stopAuto();clearAlignPtrs();AL.classList.remove('kb');AL.c
 function clearComparison(){
   clearPrintReport();closeAlign();$('promptModal').close();$('exportModal').close();setTouchPan(false);
   $('pmGo').onclick=$('pmSkip').onclick=null;
-  clearInterval(flickTimer);clearTimeout(scanTimer);clearTimeout(highlightTimer);cancelAnimationFrame(overlayRaf);scanTimer=highlightTimer=overlayRaf=0;holdSide=0;flickState=0;
+  clearInterval(flickTimer);clearTimeout(scanTimer);clearTimeout(highlightTimer);cancelAnimationFrame(overlayRaf);scanTimer=highlightTimer=overlayRaf=0;heldKeys=[];flickState=0;
   S.W=S.H=0;lastVpW=lastVpH=0;viewFitted=true;S.frame=null;S.regions=[];S.active=-1;diffCount=0;
   dropCanvas(baseA);dropCanvas(baseB);dropCanvas(overlay);dropCanvas(mainCanvas);
   baseA=baseB=dataA=dataB=diffMap=signMap=overlay=sliderEl=mainCanvas=null;
@@ -467,7 +467,7 @@ function compositeCanvas(mode,sourceA=baseA,sourceB=baseB,target){const W=source
   }
   ctx.putImageData(out,0,0);return c;
 }
-function flickShow(){return holdSide?holdSide-1:flickState}
+function flickShow(){return heldKeys.at(-1)?.frame??flickState}
 /* ===================== view / stage ===================== */
 const stage=$('stage'),viewport=$('viewport');let overlay=null,sliderEl=null,mainCanvas=null,sliderDragging=false,clearSliderDrag=()=>{sliderDragging=false},vpPtrCount=()=>0;
 const capture=(el,id)=>{try{el.setPointerCapture(id)}catch(e){}};
@@ -570,9 +570,9 @@ $('touchPan').onclick=()=>setTouchPan(!viewport.classList.contains('touch-pan'))
  viewport.onpointerup=viewport.onpointercancel=viewport.onlostpointercapture=end}
 /* toolbar */
 function selectMode(mode){
-  const prev=S.mode,held=holdSide;if(mode===prev)return true;
-  S.mode=mode;holdSide=0;
-  try{renderStage()}catch(e){S.mode=prev;holdSide=held;console.error(e);notice(t('compareFailed'));return false}
+  const prev=S.mode,held=heldKeys;if(mode===prev)return true;
+  S.mode=mode;heldKeys=[];
+  try{renderStage()}catch(e){S.mode=prev;heldKeys=held;console.error(e);notice(t('compareFailed'));return false}
   $('modeSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
   if(prev==='split'||mode==='split')fit(); // 进出并排改变舞台尺寸；其他模式间保留缩放与位置。
   return true;
@@ -583,14 +583,19 @@ $('fadeRange').oninput=e=>{S.fade=e.target.value/100;$('fadeVal').textContent=e.
 $('flickRange').oninput=e=>{S.flick=Math.max(200,2100-+e.target.value);restartFlicker()};
 $('flickPause').onclick=()=>{S.flickPaused=!S.flickPaused;restartFlicker()};
 reducedMotion.addEventListener?.('change',e=>{if(e.matches){S.flickPaused=true;restartFlicker()}});
-const hold=(side,on)=>{holdSide=on?side:0;redrawFlicker()};
-for(const [id,side] of [['holdA',1],['holdB',2]])$(id).onclick=()=>{S.flickPaused=true;holdSide=0;flickState=side-1;restartFlicker()};
+const releaseKeys=()=>{if(heldKeys.length){heldKeys=[];redrawFlicker()}};
+for(const [id,side] of [['holdA',1],['holdB',2]])$(id).onclick=()=>{S.flickPaused=true;heldKeys=[];flickState=side-1;restartFlicker()};
+// 后按的键优先；松键时修饰键可能已经改变，按物理键找回原记录。
+const keyId=e=>e.code&&e.code!=='Unidentified'?e.code:e.key;
 document.addEventListener('keydown',e=>{if(e.repeat||S.mode!=='flicker'||!S.W||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('dialog,input,textarea,select,[contenteditable]'))return;
-  if((e.key==='1'||e.key==='2')&&holdSide!==+e.key)hold(+e.key,true)});
-document.addEventListener('keyup',e=>{if((e.key==='1'||e.key==='2')&&holdSide===+e.key)hold(0,false)});
+  if((e.key==='1'||e.key==='2')&&!heldKeys.some(k=>k.id===keyId(e))){heldKeys.push({id:keyId(e),frame:+e.key-1});redrawFlicker()}});
+document.addEventListener('keyup',e=>{
+  const i=heldKeys.findIndex(k=>k.id===keyId(e));if(i<0)return;
+  heldKeys.splice(i,1);if(i===heldKeys.length)redrawFlicker();
+});
 const releasePointers=()=>{clearVpPtrs();clearAlignPtrs()};
-window.addEventListener('blur',()=>{hold(0,false);releasePointers()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){hold(0,false);releasePointers()}else if(printing&&!printMedia.matches)clearPrintReport()});
+window.addEventListener('blur',()=>{releaseKeys();releasePointers()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){releaseKeys();releasePointers()}else if(printing&&!printMedia.matches)clearPrintReport()});
 const redrawHighlight=()=>{if(S.W&&S.mode==='highlight'){if(mainCanvas)compositeCanvas('highlight',baseA,baseB,mainCanvas);else renderStage()}};$('hlMode').onchange=e=>{S.hlMode=e.target.value;redrawHighlight()};$('hlThr').oninput=e=>{S.hlThr=+e.target.value;$('hlThrVal').textContent=e.target.value;clearTimeout(highlightTimer);highlightTimer=setTimeout(()=>{highlightTimer=0;redrawHighlight()},60)};
 $('swBoxes').onclick=()=>{S.boxes=!S.boxes;$('swBoxes').setAttribute('aria-checked',S.boxes);drawOverlay()};$('swDarken').onclick=()=>{S.darken=!S.darken;$('swDarken').setAttribute('aria-checked',S.darken);drawOverlay()};
 $('sbToggle').onclick=()=>{const c=$('work').classList.toggle('collapsed'),b=$('sbToggle');/* 收起后按钮仍写着“收起侧边栏”、aria-expanded 也不变，读屏与悬停提示都对不上当前状态 */b.setAttribute('aria-expanded',String(!c));b.dataset.i18nTitle=c?'sbTipOpen':'sbTip';b.title=t(b.dataset.i18nTitle);b.setAttribute('aria-label',b.title);b.textContent=c?'⇤':'⇥'};
