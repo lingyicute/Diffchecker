@@ -610,9 +610,23 @@ const PRESETS={'tiny-specks':e=>({diffThreshold:80,groupingRadius:0,minBlobArea:
 const scaleFactor=()=>Math.max(.25,Math.min(4,Math.sqrt(S.W*S.H)/1000));
 const presetOptions=id=>PRESETS[id](scaleFactor());
 let passSeq=0;const newPass=id=>({id:++passSeq,presetId:id,linked:true,options:presetOptions(id),enabled:true});
-function dilate(mask,W,H,r){if(r<=0)return mask;const tmp=new Uint8Array(W*H),out=new Uint8Array(W*H);
-  for(let y=0;y<H;y++){const row=y*W;let cnt=0;for(let x=-r;x<W;x++){const add=x+r;if(add<W&&mask[row+add])cnt++;const rem=x-r-1;if(rem>=0&&mask[row+rem])cnt--;if(x>=0)tmp[row+x]=cnt>0?1:0}}
-  for(let x=0;x<W;x++){let cnt=0;for(let y=-r;y<H;y++){const add=y+r;if(add<H&&tmp[add*W+x])cnt++;const rem=y-r-1;if(rem>=0&&tmp[rem*W+x])cnt--;if(y>=0)out[y*W+x]=cnt>0?1:0}}return out}
+function dilate(mask,W,H,r){
+  if(r<=0)return mask;
+  // 扫到第 y 行时，第 y-r 行的窗口已完整。只需记住每列最近一次横向命中的下边界。
+  const out=new Uint8Array(W*H),bottom=new Int32Array(W);
+  for(let y=0;y<H+r;y++){
+    if(y<H){
+      const row=y*W;let right=-1;
+      for(let x=-r;x<W;x++){
+        const next=x+r;if(next<W&&mask[row+next])right=next+r;
+        if(x>=0&&x<=right)bottom[x]=y+r+1;
+      }
+    }
+    const dest=y-r;
+    if(dest>=0)for(let x=0;x<W;x++)out[dest*W+x]=dest<bottom[x]?1:0;
+  }
+  return out;
+}
 function components(mask,raw,W,H,minArea,queue,visit){
   // 入队即从膨胀掩码中移除。半径为零时掩码就是原图，需保留它统计实际像素。
   const pending=mask===raw?mask.slice():mask;

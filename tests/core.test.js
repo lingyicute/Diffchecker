@@ -2336,3 +2336,18 @@ test('语法高亮：长数字标识符与未完成的函数声明不反复回�
   assert.equal(detectSyntax('function $foo () {}'), 'js');
   assert.equal(detectSyntax('class Foo:'), 'py');
 });
+
+test('image.dilate: 单行、单列和大半径均裁到图内且不改写原掩码', () => {
+  for (const [w, h] of [[1, 1], [1, 9], [11, 1], [7, 5]]) {
+    const mask = new Uint8Array(w * h);
+    mask[0] = mask[mask.length - 1] = 255;
+    const original = mask.slice();
+    for (const r of [1, 3, 30]) {
+      const out = img.dilate(mask, w, h, r);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        assert.equal(out[y * w + x], Number((x <= r && y <= r) || (w - 1 - x <= r && h - 1 - y <= r)));
+      }
+      assert.deepEqual(mask, original);
+    }
+  }
+});
