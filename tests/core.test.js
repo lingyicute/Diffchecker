@@ -2310,3 +2310,12 @@ test('表格切换忽略空白时立即刷新已载入的预览和行列数', ()
   sw.onclick();
   assert.deepEqual(calls, ['A', 'A', 'B', 'compare']);
 });
+
+test('XLSX 公式的空 v 元素与省略缓存一致，保留共享公式和字符串空格', () => {
+  const { node, row, readRows } = worksheet;
+  const formula = (t, value, attrs, text) => node('c', { t }, [node('f', attrs, [], text), node('v', {}, [], value)]);
+  const shared = { t: 'shared', si: '0' };
+  const { rows } = readRows([row('1', formula('b', '', shared, 'A2'), formula('s', '', shared, ''), formula('str', ' ', {}, 'C2'))], ['label']);
+  assert.deepEqual(Array.from(rows[0], c => [c.f, c.v]), [['=A2', ''], ['=B2', ''], ['=C2', ' ']]);
+  assert.throws(() => readRows([row('1', formula('b', 'other', {}, 'A2'))]), /badZip/);
+});

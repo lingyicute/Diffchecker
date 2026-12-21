@@ -420,7 +420,7 @@ function parseSheetRows(body,sst,dateStyles,d1904,compat,richText,limit=MAX_IMPO
       }
       if(raw==null&&!f&&shared==null)continue;
       // 公式可能没有缓存值；null 不能被数值转换成共享字符串下标 0，也不能当成 FALSE。
-      if(raw==null)v='';
+      if(raw==null||(raw===''&&(f||shared!=null)))v='';
       else if(tt==='s'){const idx=+raw;if(!/^\d+$/.test(raw.trim())||idx>=sst.length)bad();v=sst[idx]}
       else if(tt==='b'){const b=raw.trim().toLowerCase();if(!/^(0|1|false|true)$/.test(b))bad();v=b==='1'||b==='true'?'TRUE':'FALSE'}
       else if(tt==='str')v=xstr(raw);else if(tt==='inlineStr'||tt==='e')v=raw;else if(tt==='d')v=isoDateCell(raw);
