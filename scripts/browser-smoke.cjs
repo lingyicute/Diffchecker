@@ -22,7 +22,7 @@ async function openTools(page) {
 
 async function closeTools(page) {
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.getElementById('panel').open);
+  await page.locator('#panel:not([open])').waitFor({ state: 'attached' });
   assert.equal(await page.locator('#toolsBtn').getAttribute('aria-expanded'), 'false');
   assert.ok(await page.locator('#toolsBtn').evaluate(el => el === document.activeElement));
 }
@@ -97,13 +97,13 @@ async function checkExcel(page) {
   const sheet = value => ({ name: 'Orders', header: 0, rows: [['ID', 'Note'], ['1', value]] });
   const session = { type: 'excel', version: 1, left: sheet('old'), right: sheet('new'), leftName: 'before.csv', rightName: 'after.csv' };
   await page.locator('#fileInput').setInputFiles({ name: 'orders.diffchecker', mimeType: 'application/zip', buffer: Buffer.from(JSON.stringify(session)) });
-  await page.waitForFunction(() => document.getElementById('nameA').textContent === 'before.csv');
+  await page.locator('#nameA:text-is("before.csv")').waitFor({ state: 'attached' });
   const csv = await download(page, 'csv');
   assert.match(csv.toString(), /ID,Note/);
   const xlsx = await download(page, 'xlsx');
   assert.equal(xlsx.readUInt32BE(0), 0x504b0304);
   await page.locator('#fileInput').setInputFiles({ name: 'export.xlsx', mimeType: 'application/octet-stream', buffer: xlsx });
-  await page.waitForFunction(() => document.getElementById('nameA').textContent === 'export.xlsx');
+  await page.locator('#nameA:text-is("export.xlsx")').waitFor({ state: 'attached' });
   assert.match(await page.locator('#prevA').textContent(), /Note/);
 
   const position = await page.evaluate(() => {
