@@ -2373,3 +2373,20 @@ test('图片闪烁：按住 1 再短按 2，松开 2 后继续显示原图', () 
   releaseKeys();
   assert.equal(flickShow(), 1);
 });
+
+test('图片滚轮：纯横向滚动不缩放对比视图和对齐视图', () => {
+  const s = script('image-compare.html');
+  const line = start => between(s, start, '\n');
+  const handler = (code, ctx) => { let fn; const el = { addEventListener: (_, f) => { fn = f; }, getBoundingClientRect: () => ({ left: 0, top: 0 }) }; vm.runInNewContext(code, ctx(el)); return fn; };
+  const zooms = [];
+  const view = handler(line("viewport.addEventListener('wheel'"), el => ({ viewport: el, S: { zoom: 1 }, setZoom: z => zooms.push(z) }));
+  view({ deltaY: 0, preventDefault() {} });
+  assert.equal(zooms.length, 0);
+  view({ deltaY: -1, preventDefault() {} });
+  assert.equal(zooms.length, 1);
+  const alView = { z: 1, x: 0, y: 0 };
+  const code = between(s, "v.addEventListener('wheel'", '{passive:false})') + '{passive:false})';
+  const align = handler(code, el => ({ v: el, alView, local: () => ({ x: 0, y: 0 }), drawAlign() {} }));
+  align({ deltaY: 0, preventDefault() {} });
+  assert.equal(alView.z, 1);
+});

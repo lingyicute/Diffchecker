@@ -552,7 +552,7 @@ function syncViewportSize(){
 $('fitBtn').onclick=fit;
 $('zoomRange').oninput=e=>{setZoom(e.target.value/100,viewport.clientWidth/2,viewport.clientHeight/2)};
 function setZoom(z,cx,cy){viewFitted=false;z=Math.max(.05,Math.min(8,z));const k=z/S.zoom;S.px=cx-(cx-S.px)*k;S.py=cy-(cy-S.py)*k;S.zoom=z;applyTransform();scheduleOverlay()}
-viewport.addEventListener('wheel',e=>{e.preventDefault();const r=viewport.getBoundingClientRect();setZoom(S.zoom*(e.deltaY<0?1.12:1/1.12),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+viewport.addEventListener('wheel',e=>{e.preventDefault();if(!e.deltaY)return;const r=viewport.getBoundingClientRect();setZoom(S.zoom*(e.deltaY<0?1.12:1/1.12),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 let clearVpPtrs=()=>{};
 // 单指默认滚动页面，滑块仍能横拖；打开平移模式才由画布接管触屏手势。
 function setTouchPan(on){
@@ -786,7 +786,7 @@ let clearAlignPtrs=()=>{};
    if(pinch){const q1=ptrs.get(pinch.a),q2=ptrs.get(pinch.b);if(!q1||!q2)return;const r=pinchTransform(pinch.start,pinch.p1,pinch.p2,q1,q2,.02,10);alView.z=r.z;alView.x=r.x;alView.y=r.y;drawAlign()}
    else if(drag&&drag.id===e.pointerId&&!locked){if(!drag.moved){if(Math.hypot(p.x-drag.sx,p.y-drag.sy)<2)return;drag.moved=true;stopAuto()}alTmp.dx=drag.odx+(p.x-drag.sx)/(alView.z*alView.sx);alTmp.dy=drag.ody+(p.y-drag.sy)/(alView.z*alView.sy);syncAlignInputs();drawAlign(true)}};
  v.onpointerup=v.onpointercancel=v.onlostpointercapture=end;
- v.addEventListener('wheel',e=>{e.preventDefault();const p=local(e);const z=Math.max(.02,Math.min(10,alView.z*(e.deltaY<0?1.12:1/1.12)));const k=z/alView.z;alView.x=p.x-(p.x-alView.x)*k;alView.y=p.y-(p.y-alView.y)*k;alView.z=z;drawAlign()},{passive:false})}
+ v.addEventListener('wheel',e=>{e.preventDefault();if(!e.deltaY)return;const p=local(e);const z=Math.max(.02,Math.min(10,alView.z*(e.deltaY<0?1.12:1/1.12)));const k=z/alView.z;alView.x=p.x-(p.x-alView.x)*k;alView.y=p.y-(p.y-alView.y)*k;alView.z=z;drawAlign()},{passive:false})}
 $('autoAlignBtn').onclick=async()=>{
   const job=++alignJob,current=()=>job===alignJob,A=S.A.c,B=S.B.c;
   const allow={rot:$('allowRot').checked,scale:$('allowScale').checked,fh:alTmp.fh,fv:alTmp.fv,active:current};
