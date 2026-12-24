@@ -696,9 +696,17 @@ function fromJsonGrid(g){
   })});
   return {type:'json',sheets:[{name:g.name||'Sheet1',grid:{rows,cols}}],load:s=>s.grid};
 }
+// 尾部的空单元格和空行不参与对比；只在超出会话预算时裁掉，免得能对比的表格无法保存。
+function trimSavedRows(rows){
+  if(rows.reduce((n,r)=>n+1+r.length,0)<=MAX_COMPARE_CELLS)return rows;
+  const out=rows.map(r=>{let n=r.length;while(n&&!(r[n-1]?.f||String(r[n-1]?.v??'')!==''))n--;return r.slice(0,n)});
+  while(out.length&&!out[out.length-1].length)out.pop();
+  return out;
+}
 function toSavedGrid(sheet,grid,header){
-  validateSavedRows(grid.rows,'saved grid exceeds cell budget');
-  return {name:sheet.name,header,cols:grid.cols,rows:grid.rows.map(r=>r.map(c=>!c?'':c.f?{v:c.v,f:c.f}:c.v))};
+  const rows=trimSavedRows(grid.rows);
+  validateSavedRows(rows,'saved grid exceeds cell budget');
+  return {name:sheet.name,header,cols:grid.cols,rows:rows.map(r=>r.map(c=>!c?'':c.f?{v:c.v,f:c.f}:c.v))};
 }
 function setWorkbook(side,wb,name){const other=side==='A'?'B':'A',visible=wb.sheets.findIndex(s=>!s.hidden),mine=WB[other]?wb.sheets.findIndex(s=>s.name===WB[other].sheets[SEL[other].sheet].name):-1,sheet=mine>=0?mine:visible<0?0:visible;
   // 先试读要选中的工作表：它损坏时在改动任何状态之前就抛错，该侧保留原有的工作簿；否则会留下名字已换、详情仍是旧表、一比较或切换语言就报错的半载入状态

@@ -2390,3 +2390,12 @@ test('图片滚轮：纯横向滚动不缩放对比视图和对齐视图', () =>
   align({ deltaY: 0, preventDefault() {} });
   assert.equal(alView.z, 1);
 });
+
+test('表格会话：大量尾部空行、空单元格不妨碍保存', () => {
+  const code = between(script('excel-compare.html'), 'function validateSavedRows', 'function setWorkbook');
+  const { toSavedGrid } = run(code, 'toSavedGrid', 'const t=k=>k,MAX_COMPARE_CELLS=500000;');
+  const blank = () => Array.from({ length: 8 }, () => ({ v: '', f: null }));
+  const rows = [[{ v: 'a' }, ...blank()], blank(), [{ v: ' ' }, { v: '', f: '=A1' }], ...Array.from({ length: 70000 }, blank)];
+  const saved = JSON.parse(JSON.stringify(toSavedGrid({ name: 'Data' }, { cols: 9, rows }, 0)));
+  assert.deepEqual(saved.rows, [['a'], [], [' ', { v: '', f: '=A1' }]]);
+});
