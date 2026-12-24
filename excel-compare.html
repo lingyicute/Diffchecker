@@ -831,8 +831,13 @@ function csvField(value){
 function exportCsv(){const {head,body}=tableRows();download(new Blob(['\ufeff'+[head,...body].map(r=>r.map(csvField).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),baseName()+'.csv')}
 function exportDiffFile(){const toGrid=side=>{const w=WB[side],s=SEL[side],sheet=w.sheets[s.sheet];return toSavedGrid(sheet,w.load(sheet),s.header)};download(new Blob([JSON.stringify({type:'excel',version:1,left:toGrid('A'),right:toGrid('B'),leftName:NAMES.A,rightName:NAMES.B,options:{...opts},createdAt:new Date().toISOString()})],{type:'application/json'}),baseName()+'.diffchecker')}
 /* minimal xlsx writer (STORE zip, inline strings; styles 0 normal 1 bold 2 red 3 green 4 yellow) */
-const CRC_T=(()=>{const T=new Int32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c}return T})();
-function crc32(u8){let c=-1;for(let i=0;i<u8.length;i++)c=CRC_T[(c^u8[i])&255]^(c>>>8);return (c^-1)>>>0}
+// slicing-by-8：读取 XLSX 时每个部件都要校验 CRC，按 8 字节一组查表。
+const CRC_T=(()=>{const T=new Int32Array(2048);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c}for(let n=256;n<2048;n++){const c=T[n-256];T[n]=T[c&255]^(c>>>8)}return T})();
+function crc32(u8){const T=CRC_T,len=u8.length;let c=-1,i=0;
+  for(;i+8<=len;i+=8){c^=u8[i]|u8[i+1]<<8|u8[i+2]<<16|u8[i+3]<<24;
+    c=T[1792+(c&255)]^T[1536+(c>>>8&255)]^T[1280+(c>>>16&255)]^T[1024+(c>>>24)]^T[768+u8[i+4]]^T[512+u8[i+5]]^T[256+u8[i+6]]^T[u8[i+7]]}
+  for(;i<len;i++)c=T[(c^u8[i])&255]^(c>>>8);
+  return (c^-1)>>>0}
 function zipStore(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;const d=new Date(),dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1))&0xffff,dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate())&0xffff;const u32=v=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255],u16=v=>[v&255,(v>>>8)&255];
   for(const f of files){const name=enc.encode(f.name),crc=crc32(f.data),n=f.data.length;const lh=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0x800),...u16(0),...u16(dt),...u16(dd),...u32(crc),...u32(n),...u32(n),...u16(name.length),...u16(0),...name]);parts.push(lh,f.data);cd.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x800),...u16(0),...u16(dt),...u16(dd),...u32(crc),...u32(n),...u32(n),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off),...name]));off+=lh.length+n}
   const cdLen=cd.reduce((s,c)=>s+c.length,0);return new Blob([...parts,...cd,new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cdLen),...u32(off),...u16(0)])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}

@@ -2399,3 +2399,14 @@ test('表格会话：大量尾部空行、空单元格不妨碍保存', () => {
   const saved = JSON.parse(JSON.stringify(toSavedGrid({ name: 'Data' }, { cols: 9, rows }, 0)));
   assert.deepEqual(saved.rows, [['a'], [], [' ', { v: '', f: '=A1' }]]);
 });
+
+test('excel.crc32: 各种长度和起始偏移都与逐位计算一致', () => {
+  const code = between(script('excel-compare.html'), 'const CRC_T', 'function zipStore');
+  const { crc32 } = run(code, 'crc32');
+  const bitwise = u => { let c = -1; for (const x of u) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; } return ~c >>> 0; };
+  const data = Uint8Array.from({ length: 80 }, (_, i) => (i * 151 + 255) & 255);
+  for (let start = 0; start < 8; start++) for (let end = start; end <= data.length; end++) {
+    const part = data.subarray(start, end);
+    assert.equal(crc32(part), bitwise(part), `${start}..${end}`);
+  }
+});
