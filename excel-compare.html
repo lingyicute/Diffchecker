@@ -204,19 +204,24 @@ function inflate(src,expected){let pos=0,bb=0,bc=0,op=0;const bad=()=>{throw new
   const grow=n=>{const next=op+n;if(next>limit)bad();if(next>out.length){const o=new Uint8Array(Math.min(limit,Math.max(out.length*2,next)));o.set(out);out=o}};
   const bit=()=>{if(bc===0){if(pos>=src.length)throw new Error(t('badZip'));bb=src[pos++];bc=8}const b=bb&1;bb>>>=1;bc--;return b};
   const bits=n=>{while(bc<n){if(pos>=src.length)throw new Error(t('badZip'));bb|=src[pos++]<<bc;bc+=8}const v=bb&((1<<n)-1);bb>>>=n;bc-=n;return v};
-  const tree=l=>{const count=new Uint16Array(16),symbol=new Uint16Array(l.length),offs=new Uint16Array(16);for(const x of l)count[x]++;count[0]=0;for(let i=1,left=1;i<16;i++){left=left*2-count[i];if(left<0)bad();offs[i]=offs[i-1]+count[i-1]}for(let i=0;i<l.length;i++)if(l[i])symbol[offs[l[i]]++]=i;return{count,symbol}};
-  const sym=tr=>{let sum=0,cur=0,len=0;do{cur=2*cur+bit();len++;if(len>15)throw new Error(t('badZip'));sum+=tr.count[len];cur-=tr.count[len]}while(cur>=0);return tr.symbol[sum+cur]};
+  const tree=l=>{const count=new Uint16Array(16),symbol=new Uint16Array(l.length),offs=new Uint16Array(16);for(const x of l)count[x]++;count[0]=0;for(let i=1,left=1;i<16;i++){left=left*2-count[i];if(left<0)bad();offs[i]=offs[i-1]+count[i-1]}for(let i=0;i<l.length;i++)if(l[i])symbol[offs[l[i]]++]=i;
+    // 不超过 9 位的码字直接查表（DEFLATE 按低位在前存放，下标是码字的位反转）；表项为 符号<<4|码长。
+    const fast=new Uint16Array(512);for(let len=1,code=0,k=0;len<10;len++,code<<=1)for(let n=count[len];n--;code++,k++){let rev=0;for(let j=0;j<len;j++)rev|=(code>>j&1)<<(len-1-j);for(;rev<512;rev+=1<<len)fast[rev]=symbol[k]<<4|len}
+    return{count,symbol,fast}};
+  const sym=tr=>{while(bc<9&&pos<src.length){bb|=src[pos++]<<bc;bc+=8}
+    const e=tr.fast[bb&511],n=e&15;if(n&&n<=bc){bb>>>=n;bc-=n;return e>>>4}
+    let sum=0,cur=0,len=0;do{cur=2*cur+bit();len++;if(len>15)throw new Error(t('badZip'));sum+=tr.count[len];cur-=tr.count[len]}while(cur>=0);return tr.symbol[sum+cur]};
   const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0],DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],DE=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13],CLO=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
   const fl=new Uint8Array(288);for(let i=0;i<144;i++)fl[i]=8;for(let i=144;i<256;i++)fl[i]=9;for(let i=256;i<280;i++)fl[i]=7;for(let i=280;i<288;i++)fl[i]=8;const fd=new Uint8Array(30).fill(5);const FL=tree(fl),FD=tree(fd);
-  const inflateBlock=(lt,dt)=>{for(;;){let s=sym(lt);if(s===256)return;if(s<256){grow(1);out[op++]=s}else{s-=257;if(!(s>=0&&s<29))throw new Error(t('badZip'));const len=LB[s]+bits(LE[s]);const d=sym(dt);if(!(d>=0&&d<30))throw new Error(t('badZip'));const dist=DB[d]+bits(DE[d]);if(dist>op)throw new Error(t('badZip'));grow(len);for(let i=0;i<len;i++){out[op]=out[op-dist];op++}}}};
+  const inflateBlock=(lt,dt)=>{for(;;){let s=sym(lt);if(s===256)return;if(s<256){if(op===out.length)grow(1);out[op++]=s}else{s-=257;if(!(s>=0&&s<29))throw new Error(t('badZip'));const len=LB[s]+bits(LE[s]);const d=sym(dt);if(!(d>=0&&d<30))throw new Error(t('badZip'));const dist=DB[d]+bits(DE[d]);if(dist>op)throw new Error(t('badZip'));grow(len);if(dist>=len&&len>16){out.copyWithin(op,op-dist,op-dist+len);op+=len}else for(let i=0;i<len;i++){out[op]=out[op-dist];op++}}}};
   let final;do{final=bits(1);const type=bits(2);
-    if(type===0){bb=0;bc=0;const len=src[pos]|(src[pos+1]<<8),nlen=src[pos+2]|(src[pos+3]<<8);if(pos+4+len>src.length||(len^nlen)!==0xFFFF)throw new Error(t('badZip'));pos+=4;grow(len);out.set(src.subarray(pos,pos+len),op);op+=len;pos+=len}
+    if(type===0){pos-=bc>>>3;bb=0;bc=0;const len=src[pos]|(src[pos+1]<<8),nlen=src[pos+2]|(src[pos+3]<<8);if(pos+4+len>src.length||(len^nlen)!==0xFFFF)throw new Error(t('badZip'));pos+=4;grow(len);out.set(src.subarray(pos,pos+len),op);op+=len;pos+=len}
     else if(type===1)inflateBlock(FL,FD);
     else if(type===2){const hlit=bits(5)+257,hdist=bits(5)+1,hclen=bits(4)+4;if(hlit>286)bad();const cl=new Uint8Array(19);for(let i=0;i<hclen;i++)cl[CLO[i]]=bits(3);const ct=tree(cl);const lens=new Uint8Array(hlit+hdist);
       for(let i=0;i<hlit+hdist;){const s=sym(ct);if(s<16)lens[i++]=s;else{let p=0,r;if(s===16){if(!i)throw new Error(t('badZip'));p=lens[i-1];r=3+bits(2)}else if(s===17)r=3+bits(3);else r=11+bits(7);if(i+r>hlit+hdist)throw new Error(t('badZip'));while(r--)lens[i++]=p}}
       if(!lens[256])bad();inflateBlock(tree(lens.subarray(0,hlit)),tree(lens.subarray(hlit)))}
     else throw new Error(t('badZip'))}while(!final);
-  if(pos!==src.length||(expected!=null&&op!==expected))bad();return out.subarray(0,op)}
+  if(pos-(bc>>>3)!==src.length||(expected!=null&&op!==expected))bad();return out.subarray(0,op)}
 const MAX_XLSX_PART=64*1024*1024;
 function readZip(buf){const u8=new Uint8Array(buf),dv=new DataView(buf),bad=()=>{throw new Error(t('badZip'))};let eocd=-1,dirEnd=0,dirStart=0,count=0;
   // EOCD 的注释最多 65535 字节；注释里也可能含 PK\x05\x06，必须核对注释长度和中央目录位置，不能只凭签名认定结束记录

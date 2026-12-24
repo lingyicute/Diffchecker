@@ -2410,3 +2410,14 @@ test('excel.crc32: 各种长度和起始偏移都与逐位计算一致', () => {
     assert.equal(crc32(part), bitwise(part), `${start}..${end}`);
   }
 });
+
+test('excel.inflate: 压缩块后紧跟无压缩块时归还预读的字节', () => {
+  const zlib = require('node:zlib');
+  const deflate = (data, finishFlush) => zlib.deflateRawSync(data, { finishFlush });
+  for (let size = 1; size <= 64; size++) {
+    const head = Buffer.from('abcabc<c r="A1"/>'.repeat(8).slice(0, size)), tail = Buffer.from('tail');
+    // Z_FULL_FLUSH 在压缩块之后插入一个空的无压缩块，可直接与下一段流拼接。
+    const z = Buffer.concat([deflate(head, zlib.constants.Z_FULL_FLUSH), deflate(tail)]);
+    assert.ok(Buffer.from(inflate(new Uint8Array(z))).equals(Buffer.concat([head, tail])), `size ${size}`);
+  }
+});
