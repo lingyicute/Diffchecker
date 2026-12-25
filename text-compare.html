@@ -721,27 +721,34 @@ function pngLineBudget(width,header,lineHeight){
 async function exportPng(){
   const d=lastDiff,rows=pairedRows(true),unified=exportLayout==='unified',dark=theme==='dark';
   const css=getComputedStyle(document.body),cssVar=(n,d)=>css.getPropertyValue(n).trim()||d,W=1600,LH=20,PAD=16,HEADER=PAD*2+40,font='13px '+cssVar('--mono','monospace');
-  const col={del:cssVar('--del-block','rgba(255,46,0,.09)'),ins:cssVar('--ins-block','rgba(0,180,144,.12)'),delHl:cssVar('--del-hl','rgba(255,46,0,.3)'),insHl:cssVar('--ins-hl','rgba(0,180,144,.34)')};
+  // 颜色与标记方式跟随页面的“显示样式”
+  const redline=opts.preset==='redline',col=redline?{del:'',ins:'',delHl:'',insHl:'',delFg:dark?'#ff9680':'#d13415',insFg:dark?'#5bd494':'#0f7a4a'}
+    :opts.preset==='accessible'?{del:'rgba(255,160,60,.14)',ins:'rgba(60,140,255,.14)',delHl:'#ffd9b3',insHl:'#bcd8ff',delFg:'#5c2d00',insFg:'#002b63'}
+    :{del:cssVar('--del-block','rgba(255,46,0,.09)'),ins:cssVar('--ins-block','rgba(0,180,144,.12)'),delHl:cssVar('--del-hl','rgba(255,46,0,.3)'),insHl:cssVar('--ins-hl','rgba(0,180,144,.34)'),delFg:cssVar('--del-fg','#6b1a0a'),insFg:cssVar('--ins-fg','#0d5c4c')};
   const cv=document.createElement('canvas');try{cv.width=W;cv.height=1;const ctx=cv.getContext('2d');if(!ctx)throw Object.assign(new Error('image too tall'),{tooTall:true});ctx.font=font;
   const colW=unified?W-PAD*2:(W-PAD*2)/2,numW=Math.ceil(Math.max(40,ctx.measureText(String(Math.max(d.A.length,d.B.length))).width+8)),gut=unified?numW*2:numW,limit=pngLineBudget(W,HEADER,LH);
   const widths=new Map(),widthOf=ch=>{if(!widths.has(ch))widths.set(ch,ctx.measureText(ch).width);return widths.get(ch)};
-  const wrap=(txt,segs,side)=>wrapPngLine(segs?segs.map(s=>({text:side==='l'?s.a:s.b,mark:s.t!==EQ})):[{text:txt,mark:false}],colW-gut-16,widthOf,limit);
+  const wrap=(txt,segs,side,changed)=>wrapPngLine(segs?segs.map(s=>({text:side==='l'?s.a:s.b,mark:s.t!==EQ})):[{text:txt,mark:changed}],colW-gut-16,widthOf,limit);
   const laid=[];let total=0;const add=row=>{const height=row.collapsed?1:Math.max(row.left?.length||0,row.right?.length||0,1);
     total+=height;if(total>limit)throw Object.assign(new Error('image too tall'),{tooTall:true});laid.push({...row,height})};
   for(const r of rows){if(r.collapsed){add(r);continue}
     let segs=null;if(r.changed&&r.l!=null&&r.r!=null){const ck=opts.level+'|'+r.l+'|'+r.r;segs=d.segCache.get(ck);if(!segs){segs=inlineDiff(d.A[r.l],d.B[r.r],opts.level,d.norm);d.segCache.set(ck,segs)}}
-    const left=r.l!=null?wrap(d.A[r.l],segs,'l'):null;
-    const right=r.r!=null&&(!unified||r.changed)?wrap(d.B[r.r],segs,'r'):null;
+    const left=r.l!=null?wrap(d.A[r.l],segs,'l',r.changed):null;
+    const right=r.r!=null&&(!unified||r.changed)?wrap(d.B[r.r],segs,'r',r.changed):null;
     if(unified){if(left)add({...r,left});if(right)add({...r,right})}else add({...r,left,right});
   }
   const H=HEADER+total*LH;cv.height=H;ctx.fillStyle=dark?'#17191c':'#fff';ctx.fillRect(0,0,W,H);if(ctx.getImageData(0,0,1,1).data[3]!==255)throw Object.assign(new Error('image too tall'),{tooTall:true});ctx.font='bold 15px system-ui';ctx.fillStyle=dark?'#ebedef':'#202329';
   const ln=d.input?.leftName??fileNames.A,rn=d.input?.rightName??fileNames.B,hA=`${t('original')}${ln?' · '+ln:''}`,hB=`${t('changed')}${rn?' · '+rn:''}`;ctx.fillText(unified?`${hA}  →  ${hB}`:hA,PAD,PAD+14,unified?colW:colW-PAD);if(!unified)ctx.fillText(hB,W/2+PAD,PAD+14,colW-PAD);
   ctx.font=font;let y=PAD+40;
   // 统一视图与页面一致，用两列行号（原始 / 修改后）；删除行只有原始行号，新增行只有修改后行号
-  const drawLines=(x,lines,nums,kind,height)=>{if(kind){ctx.fillStyle=col[kind];ctx.fillRect(x,y,colW,height*LH)}
+  const drawLines=(x,lines,nums,kind,height)=>{if(col[kind]){ctx.fillStyle=col[kind];ctx.fillRect(x,y,colW,height*LH)}
     ctx.fillStyle=dark?'#7d858d':'#696f75';ctx.textAlign='right';nums.forEach((n,i)=>{if(n!=null)ctx.fillText(String(n+1),x+numW*(i+1),y+14)});ctx.textAlign='left';
     for(const [i,parts] of lines.entries()){let cx=x+gut+12;const yy=y+i*LH;
-      for(const p of parts){if(p.mark){ctx.fillStyle=col[kind+'Hl'];ctx.fillRect(cx,yy+2,p.w,LH-4)}ctx.fillStyle=dark?'#ebedef':'#202329';ctx.fillText(p.text,cx,yy+14);cx+=p.w}
+      for(const p of parts){const mark=p.mark&&kind,bg=mark&&col[kind+'Hl'];if(bg){ctx.fillStyle=bg;ctx.fillRect(cx,yy+2,p.w,LH-4)}
+        ctx.fillStyle=mark?col[kind+'Fg']:dark?'#ebedef':'#202329';
+        // 修订标记：删除线 / 下划线加粗；maxWidth 让粗体不超出按常规字重量出的宽度
+        if(mark&&redline){ctx.fillRect(cx,yy+(kind==='del'?10:17),p.w,1);if(kind==='ins')ctx.font='600 '+font;ctx.fillText(p.text,cx,yy+14,p.w);ctx.font=font}
+        else ctx.fillText(p.text,cx,yy+14);cx+=p.w}
     }
   };
   for(const r of laid){if(r.collapsed){ctx.fillStyle=dark?'#1f2226':'#f6f8f7';ctx.fillRect(PAD,y,W-PAD*2,LH);ctx.fillStyle=dark?'#aeb6be':'#626971';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('⋯ '+t('unchangedLines',{n:r.collapsed}),W/2,y+14);ctx.textAlign='left';ctx.font=font}
