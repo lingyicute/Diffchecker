@@ -19,7 +19,7 @@ const text = (() => {
 const excel = (() => {
   const s = script('excel-compare.html');
   const code = between(s, 'function colIndex', 'function parseXlsx') + between(s, 'const MAX_IMPORTED_CELLS=', '/* ===================== diff core') + between(s, 'const EQ=0', '/* ===================== UI: loading');
-  return run(code, 'compare,parseCsv,scanCsv,opts,serialToDate,serialToElapsed,isoDateCell,isZipSig,pairBlock,normalize,inlineDiff,shiftFormula,xstr');
+  return run(code, 'compare,parseCsv,scanCsv,opts,serialToDate,serialToElapsed,isoDateCell,isZipSig,pairBlock,normalize,inlineDiff,shiftFormula,xstr,builtinNumberStyle');
 })();
 
 const inflate = (() => {
@@ -2420,4 +2420,14 @@ test('excel.inflate: 压缩块后紧跟无压缩块时归还预读的字节', ()
     const z = Buffer.concat([deflate(head, zlib.constants.Z_FULL_FLUSH), deflate(tail)]);
     assert.ok(Buffer.from(inflate(new Uint8Array(z))).equals(Buffer.concat([head, tail])), `size ${size}`);
   }
+});
+
+test('excel.builtinNumberStyle: 中文区域的内置时间格式按时间显示', () => {
+  for (const id of [34, 35, 55, 56]) {
+    const style = excel.builtinNumberStyle(id);
+    assert.equal(style(0.5).kind, 'time');
+    assert.equal(style(45000).kind, 'date');
+  }
+  assert.equal(excel.builtinNumberStyle(14).kind, 'date');
+  assert.equal(excel.builtinNumberStyle(32).kind, 'time');
 });

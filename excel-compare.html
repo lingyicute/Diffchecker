@@ -255,7 +255,6 @@ function readZip(buf){const u8=new Uint8Array(buf),dv=new DataView(buf),bad=()=>
     },names:Object.keys(files)}}
 
 /* ===================== XLSX parsing ===================== */
-const DATE_IDS=new Set([14,15,16,17,18,19,20,21,22,27,28,29,30,31,32,33,34,35,36,45,46,47,50,51,52,53,54,55,56,57,58]);
 // XML 损坏时 DOMParser 不会抛错而是返回 <parsererror> 文档，这里显式报错，避免把损坏的工作表静默读成空表
 // OPC XML 不允许 DTD；在 DOMParser 有机会展开实体之前检查 XML 序言。
 function hasXmlDoctype(s){let i=0;
@@ -347,6 +346,14 @@ function customNumberStyle(format){
   if(sections.length===1)return sections[0].style;
   return n=>sections[n<0?1:n===0&&sections.length===3?2:0].style;
 }
+const DATE_IDS=new Set([14,15,16,17,18,19,20,21,22,27,28,29,30,31,32,33,34,35,36,45,46,47,50,51,52,53,54,55,56,57,58]);
+const TIME_IDS=new Set([18,19,20,21,32,33,45,47]);
+// 34、35、55、56 在中文环境是“上午/下午 h时mm分”，在日韩环境是日期：不足 1 天的值按时间显示。
+const LOCALE_IDS=new Set([34,35,55,56]);
+function builtinNumberStyle(id){
+  if(LOCALE_IDS.has(id))return n=>({kind:n>=0&&n<1?'time':'date',precision:0});
+  return {kind:id===46?'elapsed':TIME_IDS.has(id)?'time':DATE_IDS.has(id)?'date':'',precision:id===47?1:0};
+}
 // t="d" 单元格（ISO 8601 文本，如 2024-03-05T00:00:00 / 10:30:00）：统一成与日期序列号一致的显示，否则同一日期在两种存储方式下会被误报为修改
 function isoDateCell(raw){
   // SpreadsheetML 的日期/时间是本地时刻，最多三位小数秒；带时区的非标准值保留原文。
@@ -385,8 +392,8 @@ function parseXlsx(buf){const z=readZip(buf),bad=()=>{throw new Error(t('badZip'
   if(stx){const st=xml(stx),custom=new Map(),nfs=els(st,'numFmts')[0];
     // 只读 numFmts，忽略条件格式 dxf 里可能同号的 numFmt。
     for(const nf of nfs?els(nfs,'numFmt'):[])custom.set(+nf.getAttribute('numFmtId'),customNumberStyle(nf.getAttribute('formatCode')||''));
-    const timeIds=new Set([18,19,20,21,32,33,45,47]),xfs=els(st,'cellXfs')[0];
-    if(xfs)[...xfs.children].forEach((xf,i)=>{const id=+xf.getAttribute('numFmtId'),style=custom.get(id)??{kind:id===46?'elapsed':timeIds.has(id)?'time':DATE_IDS.has(id)?'date':'',precision:id===47?1:0};if(typeof style==='function'||style.kind)dateStyles.set(i,style)});
+    const xfs=els(st,'cellXfs')[0];
+    if(xfs)[...xfs.children].forEach((xf,i)=>{const id=+xf.getAttribute('numFmtId'),style=custom.get(id)??builtinNumberStyle(id);if(typeof style==='function'||style.kind)dateStyles.set(i,style)});
   }
   const sheets=[];for(const sh of els(wb,'sheet')){
     // Transitional 与 Strict 的 r:id 命名空间不同；非 worksheet 部件（如 chartsheet）不参与比较。
