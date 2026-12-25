@@ -808,7 +808,7 @@ function grayPatch(src,N,sc,rot,fh,fv,wOut,hOut){// render src into N×N (fittin
   for(let y=0;y<N;y++){const wy=.5-.5*Math.cos(2*Math.PI*y/(N-1));for(let x=0;x<N;x++){const wx=.5-.5*Math.cos(2*Math.PI*x/(N-1));g[y*N+x]=(g[y*N+x]-mean)*wx*wy}}g._c=1;return {g,f}}
 function phaseCorr(ga,gb,N){let F=ga._c&&ga._fft;if(ga._c&&(!F||F.N!==N)){const r=Float64Array.from(ga),i=new Float64Array(N*N);fft2d(r,i,N,false);F=ga._fft={N,r,i}}
   const ar=Float64Array.from(F?F.r:ga),ai=F?Float64Array.from(F.i):new Float64Array(N*N),br=Float64Array.from(gb),bi=new Float64Array(N*N);if(!F)fft2d(ar,ai,N,false);fft2d(br,bi,N,false);
-  for(let i=0;i<N*N;i++){const r=ar[i]*br[i]+ai[i]*bi[i],m=ai[i]*br[i]-ar[i]*bi[i];const mag=Math.hypot(r,m)||1e-9;ar[i]=r/mag;ai[i]=m/mag}fft2d(ar,ai,N,true);
+  for(let i=0;i<N*N;i++){const r=ar[i]*br[i]+ai[i]*bi[i],m=ai[i]*br[i]-ar[i]*bi[i];const mag=Math.sqrt(r*r+m*m)||1e-9;/* Math.hypot 在这个内层循环里慢得多，量级上也不会溢出 */ar[i]=r/mag;ai[i]=m/mag}fft2d(ar,ai,N,true);
   let best=-1,bi2=0,sum=0;for(let i=0;i<N*N;i++){const v=ar[i];sum+=v*v;if(v>best){best=v;bi2=i}}const px=bi2%N,py=(bi2-px)/N,at=(x,y)=>ar[((y+N)%N)*N+((x+N)%N)];
   /* 抛物线插值求亚像素峰值，避免位移被量化到工作分辨率的整数格（否则对齐会有 1–2px 误差，还会让缩放/旋转搜索去“补偿”这个误差） */
   const sub=(l,c,r)=>{const den=l-2*c+r;if(!(den<0))return [0,c];const d=Math.max(-.5,Math.min(.5,.5*(l-r)/den));return [d,c-.25*(l-r)*d]};
